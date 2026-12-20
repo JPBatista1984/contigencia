@@ -349,7 +349,8 @@ let toastT;
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 2600); };
 
 // ---------- estado ----------
-const DEMO = location.protocol !== 'file:' && !store.get('real', false);
+// Exemplos só na prévia do Claude; no arquivo do computador e no app do celular a tela começa vazia.
+const DEMO = location.protocol !== 'file:' && !/github\.io$/.test(location.hostname) && !store.get('real', false);
 const LOJAS = {PAL: 'Loja Palmeiras', BET: 'Loja Betânia', MIX: 'Loja Mix'};
 let loja = store.get('loja', DEMO ? 'PAL' : null);
 const nomeArq = () => (LOJAS[loja] || 'sem-loja').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');

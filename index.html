@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contingência ERP</title>
+<meta name="claude:search" content="Formulário de contingência para farmácia que funciona offline quando o sistema de gestão cai. O balconista bipa o código de barras, o produto é buscado numa base importada da planilha do ERP, e cada venda, devolução, recebimento ou perda fica registrada para relançar depois. Mostra a baixa consolidada por produto e exporta CSV.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#e6261f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Contingência">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mut:light-dark(#5b6470,#9aa4b1);
+--line:light-dark(#e3e6ea,#262c35);--panel:light-dark(#f5f6f8,#161b22);
+--red:#e6261f;--blue:light-dark(#0a5cff,#5b93ff);--amber:#ffb400;--green:light-dark(#00874c,#2fc27c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.1;margin:0}
+h1{font-size:clamp(24px,3.4vw,36px)}h2{font-size:22px}h3{font-size:17px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+button:hover{border-color:var(--mut)}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.big{min-height:56px;font-size:18px;padding:0 24px}
+button.ghost{border-color:transparent;background:transparent}
+button.sm{min-height:36px;padding:0 10px;font-size:14px}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);width:100%}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+label{font-size:14px;color:var(--mut);display:block;margin-bottom:4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+.bar{background:var(--red);color:#fff}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between;padding-block:14px}
+.bar p{margin:0;font-size:15px;opacity:.95}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.18)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--amber)}
+.dot.on{background:#7dffb6}
+.meta{display:flex;flex-wrap:wrap;gap:8px}
+main{padding-block:24px 48px}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--bg)}
+.panel{background:var(--panel);border-color:transparent}
+.tipos{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.tipos button{flex:1 1 auto}
+.tipos button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scan{position:relative}
+.scan input{min-height:64px;font-size:22px;font-weight:600;padding-left:16px;border:2px solid var(--ink);letter-spacing:.02em}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:12px;margin-top:4px;box-shadow:0 10px 30px rgba(0,0,0,.15);max-height:320px;overflow:auto}
+.sug button{display:flex;width:100%;justify-content:space-between;gap:12px;border:0;border-radius:0;text-align:left;font-weight:400}
+.sug button:hover,.sug button.act{background:var(--panel)}
+.sug small{color:var(--mut)}
+.msg{margin-top:10px;padding:10px 14px;border-radius:10px;font-size:15px;display:none}
+.msg.show{display:block}
+.msg.err{background:color-mix(in srgb,var(--red) 14%,var(--bg));}
+.msg.ok{background:color-mix(in srgb,var(--green) 14%,var(--bg))}
+.novo{display:none;margin-top:10px;padding:14px;border-radius:12px;border:2px dashed var(--amber)}
+.novo.show{display:block}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.desc b{display:block;font-weight:600}
+.desc small{color:var(--mut);font-size:13px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--amber);color:#111;margin-left:4px}
+.qty{display:inline-flex;align-items:center;gap:2px}
+.qty button{min-height:36px;width:36px;padding:0}
+.qty input{width:56px;min-height:36px;text-align:center;padding:4px}
+.price{width:96px;min-height:36px;text-align:right;padding:4px 8px}
+.empty{padding:28px 8px;text-align:center;color:var(--mut)}
+.tot{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px;gap:12px}
+.tot strong{font-size:clamp(28px,4vw,40px);font-weight:800;font-variant-numeric:tabular-nums}
+.rx{margin-top:12px}
+.rx .row{margin-top:8px}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);min-height:44px}
+.chk input{width:22px;height:22px;min-height:0}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.acts .big{flex:1 1 220px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 18px}
+.kpi{background:var(--bg);border-radius:12px;padding:12px 14px}
+.kpi span{display:block;font-size:13px;color:var(--mut)}
+.kpi b{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.kpi.alert b{color:var(--red)}
+.mv{font-weight:700}
+.mv.out{color:var(--red)}.mv.in{color:var(--green)}
+.scroll{overflow-x:auto}
+section.sec{margin-top:32px}
+.sechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:12px}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.filters input{width:220px}.filters select{width:auto}
+.st{font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;white-space:nowrap}
+.st.pendente{background:color-mix(in srgb,var(--amber) 30%,var(--bg))}
+.st.lancado{background:color-mix(in srgb,var(--green) 22%,var(--bg))}
+.st.cancelado{background:var(--panel);text-decoration:line-through;color:var(--mut)}
+tr.cx td{color:var(--mut)}
+.det{font-size:14px;color:var(--mut)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{background:var(--panel);border-radius:12px;padding:14px 16px;font-size:15px}
+.steps li b{display:block;margin-bottom:2px}
+.base{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:800px){.base{grid-template-columns:minmax(0,1fr)}}
+.file{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;border:2px dashed var(--line);border-radius:14px;padding:24px;text-align:center;cursor:pointer}
+.file.drag{border-color:var(--blue)}
+.file input{display:none}
+.arq{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.arq select{width:auto;min-height:40px}
+.arq small{display:block;color:var(--mut);font-size:13px}
+.demo{font-size:13px;color:var(--mut);margin:8px 0 0}
+dialog{border:0;border-radius:16px;padding:24px;max-width:520px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+#cam{position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column}
+#cam[hidden]{display:none!important}
+#camTop{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));color:#fff}
+#camTop button{background:#fff;color:#111;border:0}
+#reader{flex:1;width:100%}
+#reader video{width:100%!important;height:100%!important;object-fit:contain}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw}
+.toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}.stack td.n{text-align:start}}
+@media print{.bar,.noprint,button,.filters{display:none!important}body{font-size:12px}.grid{display:block}.card{border:0;padding:0}section.sec{break-inside:avoid}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <div>
+      <h1>Contingência ERP · <span id="lojaNome">sem loja</span></h1>
+      <p>Use só enquanto o sistema estiver fora. Tudo o que for registrado aqui precisa ser lançado no ERP quando ele voltar.</p>
+    </div>
+    <div class="meta">
+      <span class="pill">Funciona sem internet</span>
+      <span class="pill" id="clock">--:--</span>
+      <button type="button" class="sm noprint" id="trocaLoja" style="background:rgba(255,255,255,.18);border-color:transparent;color:#fff">Trocar loja</button>
+      <span class="pill" id="baseInfo">Base de produtos: vazia</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+    <!-- ATENDIMENTO -->
+    <div class="card">
+      <div class="sechead" style="margin:0">
+        <h2 id="curTitle">Atendimento nº 0001</h2>
+        <div style="display:flex;gap:8px;align-items:end">
+          <div><label for="operador">Operador</label><input id="operador" placeholder="Seu nome" style="width:170px"></div>
+        </div>
+      </div>
+
+      <div class="tipos" role="group" aria-label="Tipo de movimento" id="tipos">
+        <button type="button" data-t="venda" aria-pressed="true">Venda</button>
+        <button type="button" data-t="devolucao" aria-pressed="false">Devolução de cliente</button>
+        <button type="button" data-t="entrada" aria-pressed="false">Recebimento de NF</button>
+      </div>
+
+      <div class="scan">
+        <label for="ean">Bipe o código de barras ou digite o nome do produto</label>
+        <div style="display:flex;gap:8px"><input id="ean" autocomplete="off" inputmode="text" placeholder="7891234567890" autofocus><button type="button" id="camBtn" hidden style="min-height:64px;flex:none">Câmera</button></div>
+        <div class="sug" id="sug" hidden></div>
+      </div>
+      <p class="hint">Para várias unidades: digite a quantidade e um asterisco antes de bipar, ex. <b>3*</b> e bipe.</p>
+      <div class="msg" id="msg"></div>
+
+      <div class="novo" id="novo">
+        <h3>Código <span id="novoEan"></span> não está na base</h3>
+        <p class="hint" style="margin:4px 0 10px">Registre assim mesmo. Ele fica marcado para conferência quando o ERP voltar.</p>
+        <div class="row">
+          <div style="grid-column:span 2"><label for="novoDesc">Descrição do produto</label><input id="novoDesc" placeholder="Nome como está na caixa"></div>
+          <div><label for="novoPreco">Preço unitário (R$)</label><input id="novoPreco" inputmode="decimal" placeholder="0,00"></div>
+        </div>
+        <div class="acts" style="margin-top:10px">
+          <button type="button" class="pri" id="novoAdd">Adicionar item</button>
+          <button type="button" id="novoCancel">Cancelar</button>
+        </div>
+      </div>
+
+      <div class="scroll" style="margin-top:14px">
+        <table class="stack" id="itensT">
+          <thead><tr><th>Produto</th><th>Qtd</th><th class="n">Unitário</th><th class="n">Subtotal</th><th></th></tr></thead>
+          <tbody id="itens"></tbody>
+        </table>
+      </div>
+
+      <div class="tot"><span id="totLbl">Total da venda</span><strong id="tot">R$ 0,00</strong></div>
+
+      <div class="row" id="vendaCampos">
+        <div><label for="pag">Pagamento</label>
+          <select id="pag"><option>Dinheiro</option><option>PIX</option><option>Débito</option><option>Crédito</option><option>Convênio</option><option>Fiado / a receber</option></select></div>
+        <div><label for="cliente">Cliente (opcional)</label><input id="cliente" placeholder="Nome ou CPF"></div>
+      </div>
+      <div class="row" id="nfCampos" hidden>
+        <div><label for="nf">Nº da nota fiscal</label><input id="nf" inputmode="numeric"></div>
+        <div><label for="forn">Fornecedor / distribuidora</label><input id="forn"></div>
+      </div>
+      <div class="row" id="obsCampos" style="margin-top:10px">
+        <div style="grid-column:1/-1"><label for="obs">Observação</label><input id="obs" placeholder="Ex.: motivo da devolução, troco, comprovante do cartão"></div>
+      </div>
+
+      <div class="rx" id="rxBox">
+        <label class="chk"><input type="checkbox" id="rxOn"> Venda com receita retida (controlado ou antibiótico)</label>
+        <div id="rxCampos" hidden>
+          <div class="row">
+            <div><label for="rxNum">Nº / data da receita</label><input id="rxNum"></div>
+            <div><label for="rxCrm">Prescritor (CRM/UF)</label><input id="rxCrm"></div>
+            <div><label for="rxPac">Paciente / comprador</label><input id="rxPac"></div>
+          </div>
+          <p class="hint">Guarde a receita física junto com a folha impressa. A escrituração no SNGPC deve ser feita assim que o ERP voltar.</p>
+        </div>
+      </div>
+
+      <div class="acts">
+        <button type="button" class="pri big" id="fin">Finalizar e registrar</button>
+        <button type="button" class="big" id="limpar">Limpar</button>
+      </div>
+    </div>
+
+    <!-- RESUMO -->
+    <aside class="card panel">
+      <h2>Resumo da contingência</h2>
+      <div class="kpis">
+        <div class="kpi"><span>Vendas registradas</span><b id="kVendas">0</b></div>
+        <div class="kpi"><span>Total vendido</span><b id="kTotal">R$ 0</b></div>
+        <div class="kpi alert"><span>Pendentes de lançar no ERP</span><b id="kPend">0</b></div>
+        <div class="kpi"><span>Itens sem cadastro</span><b id="kNovo">0</b></div>
+      </div>
+      <h3>Por forma de pagamento</h3>
+      <div id="pags" style="margin:8px 0 18px"></div>
+      <h3>Quantidade registrada por produto</h3>
+      <p class="hint" style="margin:2px 0 8px">Soma de tudo o que foi registrado aqui (sem cancelados). Negativo = saiu da loja, positivo = entrou. Serve para conferir se tudo foi lançado no ERP.</p>
+      <div class="scroll"><table id="consT"><thead><tr><th>Produto</th><th class="n">Mov.</th></tr></thead><tbody id="cons"></tbody></table></div>
+      <div class="acts noprint">
+        <button type="button" class="sm" id="copyCons">Copiar para Excel</button>
+        <button type="button" class="sm" id="csvCons">Baixar CSV</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- REGISTROS -->
+  <section class="sec">
+    <div class="sechead">
+      <h2>Registros feitos na contingência</h2>
+      <div class="filters">
+        <input id="busca" placeholder="Buscar nº, produto ou cliente">
+        <select id="fStatus"><option value="">Todos</option><option value="pendente" selected>Pendentes</option><option value="lancado">Lançados</option><option value="cancelado">Cancelados</option></select>
+      </div>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Nº</th><th>Hora</th><th>Tipo</th><th>Itens</th><th class="n">Total</th><th>Pagamento</th><th>Situação</th><th></th></tr></thead>
+        <tbody id="regs"></tbody>
+      </table>
+    </div>
+    <p class="demo" id="demoNote" hidden>Prévia: os registros e a base acima são exemplos. No arquivo offline a tela começa vazia.</p>
+    <div class="acts noprint">
+      <button type="button" id="csvDet">Baixar registros (CSV)</button>
+      <button type="button" id="copyDet">Copiar registros</button>
+      <button type="button" id="imprimir">Imprimir folha</button>
+      <button type="button" id="backup">Salvar backup</button>
+      <label class="file" style="flex-direction:row;padding:0 16px;min-height:44px;border-style:solid;border-width:1px;margin:0;color:var(--ink)">Restaurar backup<input type="file" id="restore" accept=".json"></label>
+    </div>
+  </section>
+
+  <!-- QUANDO O ERP VOLTAR -->
+  <section class="sec">
+    <h2 style="margin-bottom:12px">Quando o ERP voltar</h2>
+    <ol class="steps">
+      <li><b>Baixe o CSV dos registros</b>Antes de qualquer coisa, para ter a cópia fora do navegador.</li>
+      <li><b>Lance um por um no ERP</b>Na ordem do nº, e marque “Lançado” aqui em cada um.</li>
+      <li><b>Confira os sem cadastro</b>Itens marcados precisam do código certo antes de dar baixa.</li>
+      <li><b>Confira as quantidades</b>A coluna “Mov.” mostra quanto de cada produto foi registrado aqui; o ERP precisa ter o mesmo.</li>
+      <li><b>Feche a contingência</b>Quando não houver pendentes, salve o backup e limpe tudo.</li>
+    </ol>
+  </section>
+
+  <!-- BASE -->
+  <section class="sec">
+    <h2 style="margin-bottom:12px">Base de produtos do ERP</h2>
+    <div class="base">
+      <div>
+        <label class="file" id="drop" for="baseFile">
+          <b>Adicionar planilha</b>
+          <span class="hint" style="margin:0">Clique e escolha uma planilha por vez, de qualquer pasta: preços, preços da filial, tabela de descontos e desconto por quantidade. O formulário reconhece cada uma pelas colunas.</span>
+          <input type="file" id="baseFile" accept=".xlsx,.xls,.csv,.txt" multiple>
+        </label>
+        <div id="arqs"></div>
+        <div class="acts" id="montarBox" hidden style="margin-top:10px">
+          <button type="button" class="pri" id="montar">Montar base com estas planilhas</button>
+          <button type="button" id="descartar">Descartar</button>
+        </div>
+        <p class="hint">Vale sempre o menor preço: venda (ou filial), promoção vigente, venda − % da tabela, ou desconto por quantidade quando o cliente leva a quantidade mínima. Cada loja usa a planilha da própria filial. Atualize pelo menos uma vez por semana, com o ERP funcionando.</p>
+        <div class="msg" id="baseMsg"></div>
+      </div>
+      <div>
+        <label for="bq">Consultar produto na base</label>
+        <input id="bq" placeholder="Código ou parte do nome">
+        <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Produto</th><th class="n">Preço</th></tr></thead><tbody id="bres"></tbody></table></div>
+      </div>
+    </div>
+    <div class="acts noprint">
+      <button type="button" id="zerar" style="color:var(--red)">Encerrar contingência e apagar registros</button>
+    </div>
+  </section>
+</main>
+
+<div id="cam" hidden>
+  <div id="camTop"><span id="camTxt">Aponte para o código de barras</span><button type="button" id="camFechar">Fechar</button></div>
+  <div id="reader"></div>
+</div>
+<dialog id="dlg">
+  <h3 id="dlgT"></h3>
+  <div id="dlgB" style="margin:12px 0"></div>
+  <div class="acts" id="dlgA"></div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="xlsx.full.min.js"></script>
+<script src="html5-qrcode.min.js"></script>
+<script>
+{
+// ---------- utilidades ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl = v => (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num = s => { if (typeof s === 'number') return s; s = String(s ?? '').trim().replace(/[R$\s]/g,''); if (s.includes(',')) s = s.replace(/\./g,'').replace(',','.'); const n = parseFloat(s); return isNaN(n) ? 0 : n; };
+const pad = (n,l=2) => String(n).padStart(l,'0');
+const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const hora = ts => { const d = new Date(ts); return `${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const norm = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const TIPOS = {venda:'Venda', devolucao:'Devolução', entrada:'Recebimento NF', perda:'Perda/avaria'};
+const SINAL = {venda:-1, perda:-1, devolucao:1, entrada:1};
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('ctg_'+k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('ctg_'+k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+let toastT;
+const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 2600); };
+
+// ---------- estado ----------
+const DEMO = location.protocol !== 'file:' && !store.get('real', false);
+const LOJAS = {PAL: 'Loja Palmeiras', BET: 'Loja Betânia', MIX: 'Loja Mix'};
+let loja = store.get('loja', DEMO ? 'PAL' : null);
+const nomeArq = () => (LOJAS[loja] || 'sem-loja').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '');
+const fid = (id, l) => (l || loja) ? `${l || loja}-${pad(id, 4)}` : pad(id, 4);
+let base = store.get('base', null);   // {itens:{ean:[desc,preco,promo,fimPromo,estoque]}, origem, data}
+let regs = store.get('regs', []);
+let seq = store.get('seq', 0);
+let cur = store.get('cur', null) || novoAtendimento();
+
+function novoAtendimento(tipo) { return {tipo: tipo || 'venda', itens: [], pag: 'Dinheiro', cliente: '', nf: '', forn: '', obs: '', rx: false, rxNum: '', rxCrm: '', rxPac: ''}; }
+
+if (DEMO && !base) {
+  const ex = [["7898277710059","GUARANA PO 50G ARTE NATIVA",17.99,0,"",2],["7897337707091","RENITEC 5MG 30CPR",44.3,35.95,"2027-04-30",1],["7897535410144","MEL S.BARBARA SACHES SORTID 65G",5.25,0,"",2],["7896112101345","DEXASON CR 10G TEUTO",13.46,0,"",9],["7897535410496","SPRAY S.BARB 35ML GEN+ROM+EUC",9.99,8.99,"2025-05-28",7],["7896301500027","GUARANA 440MG 60CPS CUPANA",26.99,0,"",2],["7897535410878","EXT PROPOLIS 20ML S.BARB AQUOSO S/ALCOOL",20.99,16.95,"2026-06-08",15],["7896004772301","COMPLEXO B 100CPR EMS",57.74,39.9,"2027-01-30",3],["7898277711087","EXT PROPOLIS 20ML A.NATIVA",14.49,13.9,"2025-04-28",1],["7897535410540","SPRAY S.BARB 35ML EXT PROPOLIS",21.95,0,"",2],["7897535411837","SPRAY S.BARB 35ML MEL+EXT.PRO",9.99,8.99,"2025-05-28",6],["7897535410229","MEL S.BARBARA 500G SILVESTRE",33.49,0,"",2],["7897535410175","SPRAY S.BARB 35ML MA+TA+EU+CO",9.99,8.99,"2025-05-28",14],["7896331706734","ENTEROFIGON 10ML",2.67,1.99,"2026-10-29",208]];
+  const extra = {'7896112101345': [0, 10], '7898277710059': [16.99, 0], '7896301500027': [0, 15]};
+  base = {v: 2, itens: Object.fromEntries(ex.map(r => [r[0], [r[1], r[2], r[3], r[4], ...(extra[r[0]] || [0, 0]), false]])), origem: 'exemplo (Pasta3.xlsx)', data: Date.now()};
+  const t0 = Date.now() - 50*60000;
+  regs = [
+    {id:1, ts:t0, tipo:'venda', operador:'Ana', pag:'PIX', cliente:'', obs:'', itens:[{ean:'7896004772301',desc:'COMPLEXO B 100CPR EMS',qtd:1,preco:39.9},{ean:'7896331706734',desc:'ENTEROFIGON 10ML',qtd:2,preco:1.99}], status:'pendente'},
+    {id:2, ts:t0+12*60000, tipo:'venda', operador:'Ana', pag:'Dinheiro', cliente:'', obs:'Troco de R$ 50', itens:[{ean:'7897535410878',desc:'EXT PROPOLIS 20ML S.BARB AQUOSO S/ALCOOL',qtd:1,preco:16.95},{ean:'7891058001155',desc:'Dipirona 1g 10 comp (sem cadastro)',qtd:1,preco:8.5,novo:true}], status:'pendente'},
+    {id:3, ts:t0+25*60000, tipo:'venda', operador:'Carlos', pag:'Débito', cliente:'Maria S.', obs:'', itens:[{ean:'7897337707091',desc:'RENITEC 5MG 30CPR',qtd:2,preco:35.95}], status:'lancado', lancadoEm:t0+40*60000},
+    {id:4, ts:t0+31*60000, tipo:'devolucao', operador:'Carlos', pag:'Dinheiro', cliente:'', obs:'Embalagem errada', itens:[{ean:'7897535410229',desc:'MEL S.BARBARA 500G SILVESTRE',qtd:1,preco:33.49}], status:'pendente'}
+  ];
+  seq = 4;
+  cur.itens = [{ean:'7896112101345',desc:'DEXASON CR 10G TEUTO',qtd:1,preco:12.11,regra:'tabela −10%'},{ean:'7897535410496',desc:'SPRAY S.BARB 35ML GEN+ROM+EUC',qtd:2,preco:9.99}];
+  $('demoNote').hidden = false;
+}
+
+const salvar = () => { store.set('regs', regs); store.set('seq', seq); store.set('cur', cur); };
+
+// ---------- produto ----------
+// p = [descrição, preço de venda, preço de promoção, fim da promoção, preço da filial, % tabela de descontos, desconto bloqueado]
+// base.prog[ean] = [[quantidade mínima, % desconto, preço unitário], ...]  (desconto por quantidade)
+// Regra do ERP: base = preço da filial (se houver) ou preço de venda; cobra o MENOR entre base, promoção vigente,
+// base − % da tabela e o desconto por quantidade que a quantidade levada alcança.
+function precoInfo(p, ean, qtd = 1) {
+  const v2 = base && base.v >= 2;
+  const [, venda, promo, fim] = p;
+  const filial = v2 ? (p[4] || 0) : 0, pct = v2 ? (p[5] || 0) : 0, bloq = v2 && p[6];
+  const b = filial > 0 ? filial : (venda || 0);
+  const r2 = v => Math.round(v * 100) / 100;
+  const pc = v => String(+(+v).toFixed(2)).replace('.', ',');
+  const ops = [{v: b, r: filial > 0 ? 'preço da filial' : (b ? 'preço de venda' : '')}];
+  if (promo > 0 && (!fim || fim >= hoje())) ops.push({v: promo, r: 'promoção' + (fim ? ' até ' + fim.split('-').reverse().slice(0, 2).join('/') : '')});
+  if (pct > 0 && !bloq && b > 0) ops.push({v: r2(b * (1 - pct / 100)), r: 'tabela −' + pc(pct) + '%'});
+  let prox = null;
+  for (const [qm, pp, pr] of (ean && base?.prog?.[ean]) || []) {
+    const v = pr > 0 ? pr : (b > 0 && pp > 0 ? r2(b * (1 - pp / 100)) : 0);
+    if (!v) continue;
+    if (qtd >= qm) ops.push({v, r: `leve ${qm}+` + (pp > 0 && !(pr > 0) ? ` −${pc(pp)}%` : '')});
+    else if (!prox || qm < prox.q) prox = {q: qm, v};
+  }
+  const m = ops.filter(o => o.v > 0).sort((a, c) => a.v - c.v)[0] || {v: 0, r: ''};
+  return {preco: m.v, regra: m.r, prox: prox && prox.v < m.v ? prox : null};
+}
+const precoAtual = (p, ean) => precoInfo(p, ean).preco;
+function busca(q, lim = 8) {
+  if (!base) return [];
+  const termos = norm(q).split(/\s+/).filter(Boolean);
+  const out = [];
+  for (const [ean, p] of Object.entries(base.itens)) {
+    const d = norm(p[0]);
+    if (termos.every(t => d.includes(t) || ean.includes(t))) { out.push([ean, p]); if (out.length >= lim) break; }
+  }
+  return out;
+}
+
+// ---------- atendimento ----------
+function addItem(ean, desc, preco, qtd = 1, novo = false, regra = '') {
+  const ex = cur.itens.find(i => i.ean === ean && !i.novo === !novo);
+  if (ex) ex.qtd += qtd; else cur.itens.push({ean, desc, qtd, preco, ...(regra ? {regra} : {}), ...(novo ? {novo: true} : {})});
+  salvar(); render();
+}
+function msg(t, tipo = 'ok') { const m = $('msg'); m.textContent = t; m.className = 'msg show ' + tipo; clearTimeout(msg.t); msg.t = setTimeout(() => m.className = 'msg', 3500); }
+
+function processa(raw) {
+  let v = raw.trim(); if (!v) return;
+  let qtd = 1;
+  const m = v.match(/^(\d{1,3})\s*[*xX]\s*(.+)$/);
+  if (m) { qtd = parseInt(m[1]); v = m[2].trim(); }
+  if (/^\d{6,14}$/.test(v)) {
+    const p = base?.itens[v] || base?.itens[v.replace(/^0+/, '')];
+    if (p) { const pi = precoInfo(p, v, qtd); addItem(v, p[0], pi.preco, qtd, false, pi.regra); msg(`${qtd > 1 ? qtd + ' × ' : ''}${p[0]} adicionado`); beep(true); }
+    else { abrirNovo(v, qtd); beep(false); }
+    $('ean').value = ''; fecharSug(); return;
+  }
+  const r = busca(v, 1);
+  if (r.length) { const [e, p] = r[0]; const pi = precoInfo(p, e, qtd); addItem(e, p[0], pi.preco, qtd, false, pi.regra); msg(`${p[0]} adicionado`); $('ean').value = ''; fecharSug(); }
+  else msg('Nenhum produto encontrado com esse nome', 'err');
+}
+let novoQtd = 1;
+function abrirNovo(ean, qtd) { novoQtd = qtd; $('novoEan').textContent = ean; $('novo').dataset.ean = ean; $('novo').classList.add('show'); $('novoDesc').value = ''; $('novoPreco').value = ''; $('novoDesc').focus(); }
+function fecharNovo() { $('novo').classList.remove('show'); $('ean').focus(); }
+
+function beep(ok) {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = ok ? 1250 : 330; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? .08 : .3)); } catch {}
+}
+
+// sugestões por nome
+let sugIdx = 0, sugList = [];
+function sug() {
+  const v = $('ean').value.replace(/^\d{1,3}\s*[*xX]\s*/, '').trim();
+  if (v.length < 3 || /^\d+$/.test(v)) return fecharSug();
+  sugList = busca(v, 8); sugIdx = 0;
+  if (!sugList.length) return fecharSug();
+  $('sug').innerHTML = sugList.map(([e, p], i) => `<button type="button" data-i="${i}" class="${i === 0 ? 'act' : ''}"><span>${esc(p[0])}<br><small>${esc(e)}${precoInfo(p, e).regra ? ' · ' + esc(precoInfo(p, e).regra) : ''}${base?.prog?.[e] ? ' · tem desconto por quantidade' : ''}</small></span><b>${brl(precoAtual(p, e))}</b></button>`).join('');
+  $('sug').hidden = false;
+}
+function fecharSug() { $('sug').hidden = true; sugList = []; }
+function pegaSug(i) {
+  const [e, p] = sugList[i]; const m = $('ean').value.match(/^(\d{1,3})\s*[*xX]/);
+  const pi = precoInfo(p, e, m ? parseInt(m[1]) : 1); addItem(e, p[0], pi.preco, m ? parseInt(m[1]) : 1, false, pi.regra); msg(`${p[0]} adicionado`); $('ean').value = ''; fecharSug(); $('ean').focus();
+}
+
+// ---------- render ----------
+function totalDe(r) { return r.itens.reduce((s, i) => s + i.qtd * i.preco, 0); }
+
+function reprecifica() {
+  for (const i of cur.itens) {
+    const p = !i.novo && i.regra !== 'preço digitado' && base?.itens[i.ean];
+    if (!p) { delete i.prox; continue; }
+    const pi = precoInfo(p, i.ean, i.qtd); i.preco = pi.preco; i.regra = pi.regra;
+    if (pi.prox) i.prox = pi.prox; else delete i.prox;
+  }
+}
+function render() {
+  reprecifica();
+  $('curTitle').textContent = `${TIPOS[cur.tipo]} nº ${fid(seq + 1)}`;
+  document.querySelectorAll('#tipos button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === cur.tipo));
+  $('itens').innerHTML = cur.itens.length ? cur.itens.map((i, k) => `<tr>
+    <td class="desc"><b>${esc(i.desc)}${i.novo ? '<span class="tag">sem cadastro</span>' : ''}</b><small>${esc(i.ean)}${i.regra ? ' · ' + esc(i.regra) : ''}</small>${i.prox ? `<small style="color:var(--blue);font-weight:600">Levando ${i.prox.q}, sai ${brl(i.prox.v)} cada</small>` : ''}</td>
+    <td><span class="qty"><button type="button" data-a="menos" data-k="${k}" aria-label="Diminuir">−</button><input data-a="qtd" data-k="${k}" value="${i.qtd}" inputmode="numeric" aria-label="Quantidade"><button type="button" data-a="mais" data-k="${k}" aria-label="Aumentar">+</button></span></td>
+    <td class="n"><input class="price" data-a="preco" data-k="${k}" value="${i.preco.toFixed(2).replace('.', ',')}" inputmode="decimal" aria-label="Preço unitário"></td>
+    <td class="n">${brl(i.qtd * i.preco)}</td>
+    <td><button type="button" class="ghost sm" data-a="rm" data-k="${k}" aria-label="Remover">Remover</button></td></tr>`).join('')
+    : `<tr><td colspan="5" class="empty">Nenhum item ainda. Bipe o primeiro produto.</td></tr>`;
+  $('tot').textContent = brl(totalDe(cur));
+  $('totLbl').textContent = {venda: 'Total da venda', devolucao: 'Total devolvido', entrada: 'Total da nota', perda: 'Valor da perda'}[cur.tipo];
+  $('vendaCampos').hidden = !(cur.tipo === 'venda' || cur.tipo === 'devolucao');
+  $('nfCampos').hidden = cur.tipo !== 'entrada';
+  $('rxBox').hidden = cur.tipo !== 'venda';
+  for (const k of ['pag', 'cliente', 'nf', 'forn', 'obs', 'rxNum', 'rxCrm', 'rxPac']) if (document.activeElement !== $(k)) $(k).value = cur[k] || '';
+  $('rxOn').checked = !!cur.rx; $('rxCampos').hidden = !cur.rx;
+  $('fin').disabled = !cur.itens.length;
+  resumo(); lista();
+}
+
+function resumo() {
+  const ok = regs.filter(r => r.status !== 'cancelado');
+  const vendas = ok.filter(r => r.tipo === 'venda');
+  $('kVendas').textContent = vendas.length;
+  $('kTotal').textContent = brl(vendas.reduce((s, r) => s + totalDe(r), 0) - ok.filter(r => r.tipo === 'devolucao').reduce((s, r) => s + totalDe(r), 0));
+  $('kPend').textContent = regs.filter(r => r.status === 'pendente').length;
+  $('kNovo').textContent = ok.reduce((s, r) => s + r.itens.filter(i => i.novo).length, 0);
+  const pg = {};
+  for (const r of ok) if (r.tipo === 'venda' || r.tipo === 'devolucao') pg[r.pag] = (pg[r.pag] || 0) + totalDe(r) * (r.tipo === 'venda' ? 1 : -1);
+  const tot = Object.values(pg).reduce((a, b) => a + Math.abs(b), 0) || 1;
+  $('pags').innerHTML = Object.entries(pg).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:15px"><span>${esc(k)}</span><b>${brl(v)}</b></div><div style="height:8px;border-radius:4px;background:var(--bg)"><div style="height:8px;border-radius:4px;background:var(--blue);width:${Math.max(2, Math.abs(v) / tot * 100)}%"></div></div></div>`).join('') || '<p class="hint">Nada ainda.</p>';
+  const c = consolidado();
+  $('cons').innerHTML = c.length ? c.map(x => `<tr><td class="desc"><b>${esc(x.desc)}${x.novo ? '<span class="tag">sem cadastro</span>' : ''}</b><small>${esc(x.ean)}</small></td><td class="n mv ${x.liq < 0 ? 'out' : 'in'}">${x.liq > 0 ? '+' : ''}${x.liq}</td></tr>`).join('') : '<tr><td colspan="2" class="empty">Sem movimento.</td></tr>';
+}
+
+function consolidado() {
+  const m = {};
+  for (const r of regs) { if (r.status === 'cancelado') continue;
+    for (const i of r.itens) { const k = i.ean + (i.novo ? '*' : ''); const x = m[k] ||= {ean: i.ean, desc: i.desc, novo: !!i.novo, saida: 0, entrada: 0, liq: 0};
+      if (SINAL[r.tipo] < 0) x.saida += i.qtd; else x.entrada += i.qtd; x.liq += SINAL[r.tipo] * i.qtd; } }
+  return Object.values(m).sort((a, b) => a.liq - b.liq);
+}
+
+function lista() {
+  const q = norm($('busca').value), f = $('fStatus').value;
+  const rs = regs.filter(r => (!f || r.status === f) && (!q || norm(`${fid(r.id, r.loja)} ${r.cliente} ${r.itens.map(i => i.desc + ' ' + i.ean).join(' ')}`).includes(q))).slice().reverse();
+  $('regs').innerHTML = rs.length ? rs.map(r => `<tr class="${r.status === 'cancelado' ? 'cx' : ''}">
+    <td><b>${fid(r.id, r.loja)}</b></td><td>${hora(r.ts)}</td><td>${TIPOS[r.tipo]}</td>
+    <td class="det">${r.itens.map(i => `${i.qtd}× ${esc(i.desc)}${i.novo ? ' <span class="tag">sem cadastro</span>' : ''}`).join('<br>')}${r.rx ? '<br><b>Receita retida</b>' : ''}${r.obs ? '<br>' + esc(r.obs) : ''}</td>
+    <td class="n">${brl(totalDe(r))}</td><td>${r.tipo === 'entrada' ? 'NF ' + esc(r.nf || '-') : (r.tipo === 'perda' ? '-' : esc(r.pag))}</td>
+    <td><span class="st ${r.status}">${{pendente: 'Pendente', lancado: 'Lançado', cancelado: 'Cancelado'}[r.status]}</span></td>
+    <td style="white-space:nowrap">${r.status === 'pendente' ? `<button type="button" class="sm" data-r="lanc" data-id="${r.id}">Marcar lançado</button> <button type="button" class="sm ghost" data-r="canc" data-id="${r.id}">Cancelar</button>` : r.status === 'lancado' ? `<button type="button" class="sm ghost" data-r="desf" data-id="${r.id}">Desfazer</button>` : ''}</td></tr>`).join('')
+    : `<tr><td colspan="8" class="empty">${regs.length ? 'Nenhum registro neste filtro.' : 'Nenhum registro ainda.'}</td></tr>`;
+}
+
+// ---------- ações ----------
+$('ean').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); if (!$('sug').hidden && sugList.length) pegaSug(sugIdx); else processa(e.target.value); }
+  else if (!$('sug').hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); sugIdx = (sugIdx + (e.key === 'ArrowDown' ? 1 : -1) + sugList.length) % sugList.length; [...$('sug').children].forEach((b, i) => b.classList.toggle('act', i === sugIdx)); }
+  else if (e.key === 'Escape') fecharSug();
+});
+$('ean').addEventListener('input', sug);
+$('sug').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pegaSug(+b.dataset.i); });
+document.addEventListener('click', e => { if (!e.target.closest('.scan')) fecharSug(); });
+
+$('novoAdd').addEventListener('click', () => {
+  const d = $('novoDesc').value.trim(); if (!d) { $('novoDesc').focus(); return; }
+  addItem($('novo').dataset.ean, d, num($('novoPreco').value), novoQtd, true); fecharNovo(); msg(`${d} adicionado como sem cadastro`);
+});
+$('novoPreco').addEventListener('keydown', e => { if (e.key === 'Enter') $('novoAdd').click(); });
+$('novoCancel').addEventListener('click', fecharNovo);
+
+$('tipos').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cur.tipo = b.dataset.t; if (cur.tipo !== 'venda') cur.rx = false; salvar(); render(); $('ean').focus(); });
+
+$('itens').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = +b.dataset.k, it = cur.itens[k];
+  if (b.dataset.a === 'mais') it.qtd++; else if (b.dataset.a === 'menos') it.qtd = Math.max(1, it.qtd - 1); else if (b.dataset.a === 'rm') cur.itens.splice(k, 1);
+  salvar(); render(); });
+$('itens').addEventListener('change', e => { const k = +e.target.dataset.k, it = cur.itens[k]; if (!it) return;
+  if (e.target.dataset.a === 'qtd') it.qtd = Math.max(1, parseInt(e.target.value) || 1);
+  if (e.target.dataset.a === 'preco') { it.preco = num(e.target.value); it.regra = 'preço digitado'; }
+  salvar(); render(); });
+
+for (const k of ['pag', 'cliente', 'nf', 'forn', 'obs', 'rxNum', 'rxCrm', 'rxPac']) $(k).addEventListener('input', e => { cur[k] = e.target.value; salvar(); });
+$('rxOn').addEventListener('change', e => { cur.rx = e.target.checked; salvar(); render(); });
+$('operador').value = store.get('operador', '');
+$('operador').addEventListener('input', e => store.set('operador', e.target.value));
+
+$('fin').addEventListener('click', () => {
+  if (!cur.itens.length) return;
+  if (!loja) { escolheLoja(); return; }
+  if (!$('operador').value.trim()) { toast('Informe o nome do operador'); $('operador').focus(); return; }
+  if (cur.rx && !(cur.rxNum && cur.rxCrm && cur.rxPac)) { toast('Preencha os dados da receita'); $('rxNum').focus(); return; }
+  if (cur.tipo === 'entrada' && !cur.nf) { toast('Informe o nº da nota'); $('nf').focus(); return; }
+  seq++;
+  const r = {id: seq, loja, ts: Date.now(), operador: $('operador').value.trim(), status: 'pendente', ...JSON.parse(JSON.stringify(cur))};
+  if (!r.rx) { delete r.rxNum; delete r.rxCrm; delete r.rxPac; }
+  regs.push(r);
+  const tipo = cur.tipo === 'entrada' ? 'entrada' : 'venda';
+  cur = novoAtendimento(tipo);
+  salvar(); render(); toast(`Registro nº ${fid(r.id, r.loja)} salvo`); $('ean').focus();
+});
+$('limpar').addEventListener('click', () => { if (!cur.itens.length) return; confirma('Limpar o atendimento?', 'Os itens bipados neste atendimento serão descartados. Nada foi registrado ainda.', 'Limpar', () => { cur = novoAtendimento(cur.tipo); salvar(); render(); $('ean').focus(); }); });
+
+$('regs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const r = regs.find(x => x.id === +b.dataset.id); if (!r) return;
+  if (b.dataset.r === 'lanc') { r.status = 'lancado'; r.lancadoEm = Date.now(); salvar(); render(); toast(`Nº ${fid(r.id, r.loja)} marcado como lançado`); }
+  if (b.dataset.r === 'desf') { r.status = 'pendente'; delete r.lancadoEm; salvar(); render(); }
+  if (b.dataset.r === 'canc') confirma(`Cancelar o registro nº ${fid(r.id, r.loja)}?`, '<label for="motivo">Motivo do cancelamento</label><input id="motivo">', 'Cancelar registro', () => { r.status = 'cancelado'; r.motivo = ($('motivo')?.value || '').trim(); r.obs = (r.obs ? r.obs + ' · ' : '') + 'Cancelado: ' + (r.motivo || 'sem motivo'); salvar(); render(); });
+});
+$('busca').addEventListener('input', lista);
+$('fStatus').addEventListener('change', lista);
+
+// diálogo
+function confirma(t, html, ok, fn, perigo = true) {
+  const d = $('dlg'); $('dlgT').textContent = t; $('dlgB').innerHTML = html; $('dlgA').onclick = null; d.oncancel = null;
+  $('dlgA').innerHTML = `<button type="button" class="pri" id="dOk" style="${perigo ? 'background:var(--red);border-color:var(--red)' : ''}">${esc(ok)}</button><button type="button" id="dNo">Voltar</button>`;
+  $('dOk').onclick = () => { fn(); d.close(); }; $('dNo').onclick = () => d.close();
+  d.showModal();
+}
+
+// ---------- exportação ----------
+const csvCell = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const toCSV = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(';')).join('\r\n');
+const n2 = v => (Number(v) || 0).toFixed(2).replace('.', ',');
+function detRows() {
+  const h = ['Loja', 'Nº', 'Data/hora', 'Tipo', 'Situação', 'Operador', 'EAN', 'Descrição', 'Sem cadastro', 'Qtd', 'Preço unit.', 'Subtotal', 'Pagamento', 'Cliente', 'NF', 'Fornecedor', 'Receita', 'Prescritor', 'Paciente', 'Observação'];
+  const rows = [h];
+  for (const r of regs) for (const i of r.itens) rows.push([LOJAS[r.loja || loja] || '', fid(r.id, r.loja), hora(r.ts), TIPOS[r.tipo], r.status, r.operador, i.ean, i.desc, i.novo ? 'SIM' : '', i.qtd, n2(i.preco), n2(i.qtd * i.preco), r.pag || '', r.cliente || '', r.nf || '', r.forn || '', r.rxNum || '', r.rxCrm || '', r.rxPac || '', r.obs || '']);
+  return rows;
+}
+const consRows = () => [['Loja', 'EAN', 'Descrição', 'Sem cadastro', 'Saída', 'Entrada', 'Movimento'], ...consolidado().map(x => [LOJAS[loja] || '', x.ean, x.desc, x.novo ? 'SIM' : '', x.saida, x.entrada, x.liq])];
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
+function baixar(nome, texto, tipo = 'text/csv;charset=utf-8') {
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], {type: tipo})); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); toast('Arquivo gerado: ' + nome); }
+  catch { toast('Download bloqueado nesta prévia. Use Copiar.'); }
+}
+async function copiar(rows) { try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); toast('Copiado. Cole no Excel.'); } catch { toast('Não foi possível copiar'); } }
+$('csvDet').addEventListener('click', () => baixar(`contingencia-${nomeArq()}-registros-${stamp()}.csv`, toCSV(detRows())));
+$('copyDet').addEventListener('click', () => copiar(detRows()));
+$('csvCons').addEventListener('click', () => baixar(`contingencia-${nomeArq()}-por-produto-${stamp()}.csv`, toCSV(consRows())));
+$('copyCons').addEventListener('click', () => copiar(consRows()));
+$('imprimir').addEventListener('click', () => { try { window.print(); } catch { toast('Impressão indisponível nesta prévia'); } });
+$('backup').addEventListener('click', () => baixar(`contingencia-${nomeArq()}-backup-${stamp()}.json`, JSON.stringify({v: 1, loja, regs, seq, cur}), 'application/json'));
+$('restore').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return;
+  try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.regs)) throw 0;
+    confirma('Restaurar backup?', `O arquivo tem ${d.regs.length} registros${d.loja ? ' da ' + esc(LOJAS[d.loja] || d.loja) : ''}. Os registros atuais desta tela serão substituídos.${d.loja && d.loja !== loja ? '<br><b style="color:var(--red)">Atenção: este computador está configurado como ' + esc(LOJAS[loja] || 'sem loja') + '. Restaurar não muda a loja.</b>' : ''}`, 'Restaurar', () => { regs = d.regs; seq = d.seq || regs.reduce((m, r) => Math.max(m, r.id), 0); cur = d.cur || novoAtendimento(); store.set('real', true); salvar(); render(); toast('Backup restaurado'); });
+  } catch { toast('Arquivo de backup inválido'); } e.target.value = ''; });
+$('zerar').addEventListener('click', () => {
+  const p = regs.filter(r => r.status === 'pendente').length;
+  confirma('Encerrar a contingência?', p ? `<p style="margin:0"><b style="color:var(--red)">Ainda há ${p} registro(s) pendente(s) de lançar no ERP.</b> Baixe o CSV ou salve o backup antes. Esta ação apaga todos os registros deste computador.</p>` : 'Todos os registros já foram lançados. Os registros serão apagados deste computador; a base de produtos continua.', 'Apagar registros', () => { regs = []; seq = 0; cur = novoAtendimento(); store.set('real', true); salvar(); render(); toast('Contingência encerrada'); });
+});
+
+// ---------- base do ERP ----------
+const COLS = {
+  ean: ['barras', 'cod barras', 'codigo de barras', 'ean', 'gtin', 'cod. barras', 'codbarras'],
+  desc: ['descricao do produto', 'descricao', 'produto', 'nome'],
+  preco: ['preco de venda', 'preco venda', 'vlr venda', 'pmc', 'preco 1'],
+  promo: ['preco de promocao', 'preco promocao', 'preco promocional', 'prc promocao'],
+  filial: ['preco filial', 'preco de filial', 'preco da filial', 'prc filial'],
+  pct: ['desc automatico %', 'desc automatico', 'desconto automatico', '% desconto tabela', 'desc tabela', '% desconto'],
+  bloq: ['bloq desconto', 'bloqueia desconto', 'desconto bloqueado'],
+  fim: ['final promocao', 'fim promocao', 'final da promocao', 'validade promocao'],
+  qmin: ['qtde oferta (un)', 'qtde oferta', 'qtd oferta', 'qtd minima', 'qtde minima', 'quantidade minima', 'a partir de', 'leve', 'qtde', 'qtd', 'quantidade'],
+  ppreco: ['preco cada na oferta', 'preco cada oferta', 'preco unitario oferta', 'preco oferta', 'preco por unidade', 'preco cada', 'preco qtde'],
+  ppct: ['desc aplicado', 'desc qtde', 'desconto qtde', '% desconto', 'desconto %', 'desc %', 'percentual', 'perc desconto']
+};
+function achaCol(hdr, nomes) { const h = hdr.map(x => norm(x).replace(/[.\s]+/g, ' ').trim()); for (const n of nomes) { const i = h.indexOf(n); if (i >= 0) return i; } for (const n of nomes) { const i = h.findIndex(x => x.includes(n)); if (i >= 0) return i; } return -1; }
+function dataISO(v) { if (!v) return ''; if (v instanceof Date) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`; const s = String(v); let m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) return `${m[3]}-${m[2]}-${m[1]}`; m = s.match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; }
+function baseMsg(t, tipo) { const m = $('baseMsg'); m.textContent = t; m.className = 'msg show ' + tipo; }
+
+// ---------- leitura das planilhas ----------
+const TIPOARQ = {precos: 'Preços', filial: 'Preços da filial', descontos: 'Tabela de descontos', progressivo: 'Desconto por quantidade'};
+let pendentes = [];   // planilhas escolhidas, ainda não montadas
+
+function melhorCabecalho(wb) {
+  let melhor = null;
+  for (const nome of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[nome], {header: 1, raw: true, defval: ''});
+    for (let h = 0; h < Math.min(20, rows.length); h++) {
+      const c = Object.fromEntries(Object.keys(COLS).map(k => [k, achaCol(rows[h], COLS[k])]));
+      if (c.ean < 0 && c.desc < 0) continue;
+      const pts = Object.values(c).filter(x => x >= 0).length + (c.ean >= 0 ? 2 : 0);
+      if (!melhor || pts > melhor.pts) melhor = {rows, h, c, pts, nome};
+    }
+  }
+  return melhor;
+}
+function tipoProvavel(c, nome) {
+  if (c.qmin >= 0 && (c.ppct >= 0 || c.ppreco >= 0)) return 'progressivo';
+  if (c.filial >= 0 || /filial/i.test(nome)) return 'filial';
+  if (c.pct >= 0 && c.preco < 0) return 'descontos';
+  return 'precos';
+}
+async function lePlanilha(f) {
+  const wb = XLSX.read(await f.arrayBuffer(), {type: 'array', cellDates: true, raw: false});
+  const m = melhorCabecalho(wb);
+  if (!m) throw new Error(`não encontrei as colunas “Barras” ou “Descrição” em “${f.name}”`);
+  return {...m, aba: m.nome, nome: f.name, tipo: tipoProvavel(m.c, f.name)};
+}
+const eanDe = v => { const b = String(v ?? '').trim(); if (/e\+/i.test(b)) return 'CIENT'; return b.replace(/\.0+$/, '').replace(/\D/g, ''); };
+const simNao = v => /^s/i.test(String(v).trim());
+
+function aplica(arq, itens, prog, porNome, st) {
+  const {rows, h, c, tipo} = arq;
+  const iin = achaCol(rows[h], ['inativo']);
+  const linhas = rows.slice(h + 1);
+  // % em fração (0,15) vira 15
+  const fr = k => { const vs = linhas.map(r => c[k] >= 0 ? num(r[c[k]]) : 0).filter(v => v > 0); return vs.length && Math.max(...vs) <= 1 ? 100 : 1; };
+  const fPct = fr('pct'), fPpct = fr('ppct');
+  for (const r of linhas) {
+    let ean = c.ean >= 0 ? eanDe(r[c.ean]) : '';
+    if (ean === 'CIENT') { st.cient++; continue; }
+    const desc = c.desc >= 0 ? String(r[c.desc] ?? '').trim() : '';
+    if (!ean && desc) ean = porNome[norm(desc)] || '';
+    if (!ean) { if (desc && tipo !== 'precos') st.semCod++; continue; }
+    if (iin >= 0 && String(r[iin]).trim().toUpperCase() === 'S') { st.inat++; continue; }
+    if (tipo === 'progressivo') {
+      const q = Math.round(num(r[c.qmin])); if (q < 2) continue;
+      const pp = c.ppct >= 0 ? num(r[c.ppct]) * fPpct : 0, pr = c.ppreco >= 0 ? num(r[c.ppreco]) : 0;
+      if (!(pp > 0 || pr > 0)) continue;
+      if (!itens[ean]) { if (!desc) { st.semCod++; continue; } itens[ean] = [desc, 0, 0, '', 0, 0, false]; }
+      (prog[ean] ||= []).push([q, +pp.toFixed(2), pr]); st.n++; continue;
+    }
+    let it = itens[ean];
+    if (!it) { if (!desc) { st.semCod++; continue; } it = itens[ean] = [desc, 0, 0, '', 0, 0, false]; porNome[norm(desc)] = ean; }
+    if (desc && tipo === 'precos') it[0] = desc;
+    if (tipo === 'precos') {
+      if (c.preco >= 0) it[1] = num(r[c.preco]);
+      if (c.promo >= 0) it[2] = num(r[c.promo]);
+      if (c.fim >= 0) it[3] = dataISO(r[c.fim]);
+      if (c.filial >= 0) it[4] = num(r[c.filial]);
+      if (c.pct >= 0) it[5] = num(r[c.pct]) * fPct;
+      if (c.bloq >= 0) it[6] = simNao(r[c.bloq]);
+    } else if (tipo === 'filial') {
+      const k = c.filial >= 0 ? c.filial : c.preco;
+      if (k >= 0) it[4] = num(r[k]);
+      if (c.promo >= 0) it[2] = num(r[c.promo]);
+      if (c.fim >= 0) it[3] = dataISO(r[c.fim]);
+    } else if (tipo === 'descontos') {
+      if (c.pct >= 0) it[5] = num(r[c.pct]) * fPct;
+      if (c.bloq >= 0) it[6] = simNao(r[c.bloq]);
+    }
+    st.n++;
+  }
+}
+
+function listaArqs() {
+  $('arqs').innerHTML = pendentes.map((a, k) => `<div class="arq"><span><b>${esc(a.nome)}</b><small>${(a.rows.length - a.h - 1).toLocaleString('pt-BR')} linhas${a.c.ean < 0 ? ' · sem coluna de código: liga pelo nome do produto' : ''}</small></span>
+    <select data-k="${k}" aria-label="Tipo da planilha">${Object.entries(TIPOARQ).map(([v, t]) => `<option value="${v}"${v === a.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    <button type="button" class="sm ghost" data-rm="${k}">Tirar</button></div>`).join('');
+  $('montarBox').hidden = !pendentes.length;
+}
+$('arqs').addEventListener('change', e => { const k = e.target.dataset.k; if (k != null) pendentes[k].tipo = e.target.value; });
+$('arqs').addEventListener('click', e => { const k = e.target.dataset.rm; if (k != null) { pendentes.splice(+k, 1); listaArqs(); } });
+
+async function adiciona(files) {
+  if (typeof XLSX === 'undefined') return baseMsg('Leitor de planilhas não carregou.', 'err');
+  for (const f of files) {
+    try { pendentes.push(await lePlanilha(f)); baseMsg('Planilha adicionada. Adicione as outras ou clique em “Montar base”.', 'ok'); }
+    catch (err) { baseMsg('Não consegui ler: ' + (err.message || err), 'err'); }
+  }
+  listaArqs();
+}
+$('baseFile').addEventListener('change', async e => { await adiciona([...e.target.files]); e.target.value = ''; });
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('drag'); adiciona([...e.dataTransfer.files]); });
+$('descartar').addEventListener('click', () => { pendentes = []; listaArqs(); $('baseMsg').className = 'msg'; });
+
+$('montar').addEventListener('click', () => {
+  const temPrecos = pendentes.some(a => a.tipo === 'precos');
+  const ehDemo = base && base.origem.startsWith('exemplo');
+  const juntar = !temPrecos && base && !ehDemo && base.v >= 2;
+  if (!temPrecos && !juntar) return baseMsg('Falta a planilha de preços (com Barras e Descrição). Ela é a lista principal de produtos.', 'err');
+  const itens = juntar ? JSON.parse(JSON.stringify(base.itens)) : {};
+  const prog = juntar && !pendentes.some(a => a.tipo === 'progressivo') ? JSON.parse(JSON.stringify(base.prog || {})) : {};
+  const porNome = {}; for (const [e, p] of Object.entries(itens)) porNome[norm(p[0])] = e;
+  const ordem = ['precos', 'filial', 'descontos', 'progressivo'];
+  const res = [];
+  let cient = 0, inat = 0;
+  for (const a of [...pendentes].sort((x, y) => ordem.indexOf(x.tipo) - ordem.indexOf(y.tipo))) {
+    const st = {n: 0, semCod: 0, cient: 0, inat: 0};
+    aplica(a, itens, prog, porNome, st);
+    cient += st.cient; inat += st.inat;
+    res.push(`${TIPOARQ[a.tipo]} (“${a.nome}”): ${st.n.toLocaleString('pt-BR')} linhas usadas${st.semCod ? `, ${st.semCod} sem produto correspondente` : ''}`);
+  }
+  for (const l of Object.values(prog)) l.sort((a, b) => a[0] - b[0]);
+  const n = Object.keys(itens).length;
+  if (!n) return baseMsg('Nenhum produto encontrado nessas planilhas.', 'err');
+  base = {v: 2, itens, prog, origem: pendentes.map(a => a.nome).join(' + '), data: Date.now()};
+  let t = `Base montada: ${n.toLocaleString('pt-BR')} produtos${juntar ? ' (atualizando a base anterior)' : ''}. ` + res.join('. ') + '.';
+  if (inat) t += ` ${inat} inativos ignorados.`;
+  if (cient) t += ` Atenção: ${cient} códigos estavam estragados pelo Excel (ex.: 7,91E+12) e foram ignorados. Exporte de novo do ERP em .xlsx.`;
+  if (!store.set('base', base)) t = 'A base foi montada, mas não consegui guardar neste navegador: ela vale só enquanto a página estiver aberta. ' + t;
+  baseMsg(t, cient ? 'err' : 'ok');
+  pendentes = []; listaArqs();
+  if (ehDemo) { regs = []; seq = 0; cur = novoAtendimento(); store.set('real', true); salvar(); $('demoNote').hidden = true; }
+  baseInfo(); render();
+});
+
+function baseInfo() {
+  if (!base) { $('baseInfo').textContent = 'Base de produtos: vazia — importe abaixo'; return; }
+  const d = new Date(base.data), dias = Math.floor((Date.now() - base.data) / 864e5);
+  $('baseInfo').textContent = `Base: ${Object.keys(base.itens).length.toLocaleString('pt-BR')} produtos · ${pad(d.getDate())}/${pad(d.getMonth() + 1)}${dias > 7 ? ' · desatualizada' : ''}`;
+}
+$('bq').addEventListener('input', e => {
+  const q = e.target.value.trim();
+  const r = q.length < 2 ? [] : (/^\d{6,}$/.test(q) && base?.itens[q] ? [[q, base.itens[q]]] : busca(q, 12));
+  $('bres').innerHTML = r.map(([e, p]) => `<tr><td class="desc"><b>${esc(p[0])}</b><small>${esc(e)}${precoInfo(p, e).regra ? ' · ' + esc(precoInfo(p, e).regra) : ''}${(base?.prog?.[e] || []).map(([q, pp, pr]) => ` · leve ${q}: ${pr > 0 ? brl(pr) + ' cada' : '−' + String(pp).replace('.', ',') + '%'}`).join('')}</small></td><td class="n">${p[1] || p[2] || p[4] ? brl(precoAtual(p, e)) : '—'}</td></tr>`).join('') || (q.length >= 2 ? '<tr><td colspan="2" class="empty">Nada encontrado.</td></tr>' : '');
+});
+
+// ---------- relógio e conexão ----------
+function tick() { const d = new Date(); $('clock').textContent = `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function mostraLoja() { $('lojaNome').textContent = LOJAS[loja] || 'escolha a loja'; document.title = 'Contingência ERP · ' + (LOJAS[loja] || ''); }
+function escolheLoja() {
+  const pend = regs.filter(r => r.status === 'pendente').length;
+  const d = $('dlg'); $('dlgT').textContent = 'Qual é a loja deste computador?';
+  $('dlgB').innerHTML = (pend && loja ? `<p style="margin:0 0 10px;color:var(--red)"><b>Há ${pend} registro(s) pendente(s) da ${esc(LOJAS[loja])}.</b> Eles continuam com o código ${esc(loja)}; só os novos usam a loja escolhida.</p>` : '<p style="margin:0 0 10px">A escolha fica salva neste computador e aparece na numeração, na impressão e nos arquivos.</p>');
+  $('dlgA').innerHTML = Object.entries(LOJAS).map(([k, v]) => `<button type="button" class="${k === loja ? 'pri' : ''}" data-l="${k}" style="flex:1 1 140px">${esc(v)}</button>`).join('') + (loja ? '<button type="button" id="dNo">Voltar</button>' : '');
+  $('dlgA').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { loja = b.dataset.l; store.set('loja', loja); mostraLoja(); render(); toast('Loja definida: ' + LOJAS[loja]); } d.close(); };
+  d.oncancel = e => { if (!loja) e.preventDefault(); };
+  d.showModal();
+}
+$('trocaLoja').addEventListener('click', escolheLoja);
+// ---------- câmera (só na versão instalada no celular) ----------
+let leitor = null;
+async function fechaCam() { $('cam').hidden = true; try { if (leitor?.isScanning) await leitor.stop(); } catch {} try { leitor?.clear(); } catch {} leitor = null; }
+async function abreCam() {
+  $('cam').hidden = false; $('camTxt').textContent = 'Aponte para o código de barras';
+  try {
+    const F = Html5QrcodeSupportedFormats;
+    leitor = new Html5Qrcode('reader', {formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128], useBarCodeDetectorIfSupported: true, verbose: false});
+    let lido = false;
+    await leitor.start({facingMode: 'environment'}, {fps: 12}, async txt => {
+      if (lido) return; lido = true;
+      if (navigator.vibrate) navigator.vibrate(80);
+      await fechaCam(); processa(txt);
+    });
+  } catch (err) { $('camTxt').textContent = 'Não consegui abrir a câmera. Libere a permissão da câmera para este app.'; }
+}
+if (typeof Html5Qrcode !== 'undefined' && window.isSecureContext && navigator.mediaDevices?.getUserMedia) {
+  $('camBtn').hidden = false;
+  $('camBtn').addEventListener('click', abreCam);
+  $('camFechar').addEventListener('click', fechaCam);
+}
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/claude|usercontent/.test(location.hostname)) {
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+}
+
+tick(); setInterval(tick, 15000); baseInfo(); mostraLoja(); render();
+if (!loja) escolheLoja();
+// mantém o foco no campo do leitor quando ninguém está digitando em outro lugar
+addEventListener('keydown', e => { const a = document.activeElement; if (/^\d$/.test(e.key) && (!a || a === document.body)) $('ean').focus(); });
+window.claude?.hot?.snapshot?.(() => ({cur}));
+}
+</script>
+</body>
+</html>

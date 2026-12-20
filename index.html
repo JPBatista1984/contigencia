@@ -294,7 +294,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
       <div>
         <label class="file" id="drop" for="baseFile">
           <b>Adicionar planilha</b>
-          <span class="hint" style="margin:0">Clique e escolha uma planilha por vez, de qualquer pasta: preços, preços da filial, tabela de descontos e desconto por quantidade. O formulário reconhece cada uma pelas colunas.</span>
+          <span class="hint" style="margin:0">Clique e escolha uma planilha por vez, de qualquer pasta: preços, preços da filial, tabela de descontos, tabloide, desconto por quantidade e kits/combos. O formulário reconhece cada uma pelas colunas.</span>
           <input type="file" id="baseFile" accept=".xlsx,.xls,.csv,.txt" multiple>
         </label>
         <div id="arqs"></div>
@@ -302,7 +302,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
           <button type="button" class="pri" id="montar">Montar base com estas planilhas</button>
           <button type="button" id="descartar">Descartar</button>
         </div>
-        <p class="hint">Vale sempre o menor preço: venda (ou filial), promoção vigente, venda − % da tabela, ou desconto por quantidade quando o cliente leva a quantidade mínima. Cada loja usa a planilha da própria filial. Atualize pelo menos uma vez por semana, com o ERP funcionando.</p>
+        <p class="hint">Vale sempre o menor preço: venda (ou filial), promoção vigente, venda − % da tabela, tabloide vigente, desconto por quantidade quando o cliente leva a quantidade mínima, ou preço do kit quando todos os itens do kit estão na venda. Cada loja usa a planilha da própria filial. Atualize pelo menos uma vez por semana, com o ERP funcionando.</p>
         <div class="msg" id="baseMsg"></div>
       </div>
       <div>
@@ -384,7 +384,8 @@ if (DEMO && !base) {
 const salvar = () => { store.set('regs', regs); store.set('seq', seq); store.set('cur', cur); };
 
 // ---------- produto ----------
-// p = [descrição, preço de venda, preço de promoção, fim da promoção, preço da filial, % tabela de descontos, desconto bloqueado]
+// p = [descrição, preço de venda, preço de promoção, fim da promoção, preço da filial, % tabela de descontos, desconto bloqueado, preço tabloide, fim tabloide]
+// base.kits = [{nome, itens: [[ean, qtde no kit, preço unitário no kit, % desconto no kit]]}]
 // base.prog[ean] = [[quantidade mínima, % desconto, preço unitário], ...]  (desconto por quantidade)
 // Regra do ERP: base = preço da filial (se houver) ou preço de venda; cobra o MENOR entre base, promoção vigente,
 // base − % da tabela e o desconto por quantidade que a quantidade levada alcança.
@@ -398,6 +399,7 @@ function precoInfo(p, ean, qtd = 1) {
   const ops = [{v: b, r: filial > 0 ? 'preço da filial' : (b ? 'preço de venda' : '')}];
   if (promo > 0 && (!fim || fim >= hoje())) ops.push({v: promo, r: 'promoção' + (fim ? ' até ' + fim.split('-').reverse().slice(0, 2).join('/') : '')});
   if (pct > 0 && !bloq && b > 0) ops.push({v: r2(b * (1 - pct / 100)), r: 'tabela −' + pc(pct) + '%'});
+  if (v2 && p[7] > 0 && (!p[8] || p[8] >= hoje())) ops.push({v: p[7], r: 'tabloide' + (p[8] ? ' até ' + p[8].split('-').reverse().slice(0, 2).join('/') : '')});
   let prox = null;
   for (const [qm, pp, pr] of (ean && base?.prog?.[ean]) || []) {
     const v = pr > 0 ? pr : (b > 0 && pp > 0 ? r2(b * (1 - pp / 100)) : 0);
@@ -476,6 +478,25 @@ function reprecifica() {
     if (!p) { delete i.prox; continue; }
     const pi = precoInfo(p, i.ean, i.qtd); i.preco = pi.preco; i.regra = pi.regra;
     if (pi.prox) i.prox = pi.prox; else delete i.prox;
+  }
+  // kits / combos: quando todos os itens do kit estão no atendimento, as unidades que fecham o kit saem pelo preço do kit
+  for (const k of base?.kits || []) {
+    const linhas = k.itens.map(([e, q]) => ({q, ls: cur.itens.filter(i => i.ean === e && !i.novo && i.regra !== 'preço digitado')}));
+    const jogos = Math.min(...linhas.map(({q, ls}) => Math.floor(ls.reduce((s, i) => s + i.qtd, 0) / q)));
+    if (!(jogos >= 1)) continue;
+    k.itens.forEach(([e, q, pr, pp], n) => {
+      let resta = jogos * q;
+      for (const i of linhas[n].ls) {
+        const p = base.itens[e]; if (!p || !resta) continue;
+        const b = (p[4] > 0 ? p[4] : p[1]) || 0;
+        const vk = pr > 0 ? pr : (b > 0 && pp > 0 ? Math.round(b * (1 - pp / 100) * 100) / 100 : 0);
+        if (!vk || vk >= i.preco) continue;
+        const u = Math.min(resta, i.qtd); resta -= u;
+        i.preco = Math.round((u * vk + (i.qtd - u) * i.preco) / i.qtd * 100) / 100;
+        i.regra = `kit ${k.nome}` + (u < i.qtd ? ` (${u} de ${i.qtd} un.)` : '');
+        delete i.prox;
+      }
+    });
   }
 }
 function render() {
@@ -653,14 +674,20 @@ const COLS = {
   fim: ['final promocao', 'fim promocao', 'final da promocao', 'validade promocao'],
   qmin: ['qtde oferta (un)', 'qtde oferta', 'qtd oferta', 'qtd minima', 'qtde minima', 'quantidade minima', 'a partir de', 'leve', 'qtde', 'qtd', 'quantidade'],
   ppreco: ['preco cada na oferta', 'preco cada oferta', 'preco unitario oferta', 'preco oferta', 'preco por unidade', 'preco cada', 'preco qtde'],
-  ppct: ['desc aplicado', 'desc qtde', 'desconto qtde', '% desconto', 'desconto %', 'desc %', 'percentual', 'perc desconto']
+  ppct: ['desc aplicado', 'desc qtde', 'desconto qtde', '% desconto', 'desconto %', 'desc %', 'percentual', 'perc desconto'],
+  tpreco: ['preco tabloide', 'preco do tabloide', 'preco reduzido', 'preco oferta tabloide', 'preco de oferta'],
+  tfim: ['validade tabloide', 'fim tabloide', 'valido ate', 'validade'],
+  kit: ['nome do kit', 'codigo do kit', 'cod kit', 'nome do combo', 'kit', 'combo'],
+  kqtd: ['qtde no kit', 'qtd no kit', 'quantidade no kit', 'qtde no combo', 'qtde', 'qtd', 'quantidade'],
+  kpreco: ['preco no kit', 'preco kit', 'preco no combo', 'preco combo', 'preco unitario kit', 'valor no kit'],
+  kpct: ['% desconto kit', 'desconto kit', 'desconto no kit', '% desconto', 'desc %']
 };
-function achaCol(hdr, nomes) { const h = hdr.map(x => norm(x).replace(/[.\s]+/g, ' ').trim()); for (const n of nomes) { const i = h.indexOf(n); if (i >= 0) return i; } for (const n of nomes) { const i = h.findIndex(x => x.includes(n)); if (i >= 0) return i; } return -1; }
+function achaCol(hdr, nomes) { const h = hdr.map(x => { const t = norm(x).replace(/[.\s]+/g, ' ').trim(); return t.length > 45 ? '' : t; }); for (const n of nomes) { const i = h.indexOf(n); if (i >= 0) return i; } for (const n of nomes) { const i = h.findIndex(x => x.includes(n)); if (i >= 0) return i; } return -1; }
 function dataISO(v) { if (!v) return ''; if (v instanceof Date) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`; const s = String(v); let m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) return `${m[3]}-${m[2]}-${m[1]}`; m = s.match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; }
 function baseMsg(t, tipo) { const m = $('baseMsg'); m.textContent = t; m.className = 'msg show ' + tipo; }
 
 // ---------- leitura das planilhas ----------
-const TIPOARQ = {precos: 'Preços', filial: 'Preços da filial', descontos: 'Tabela de descontos', progressivo: 'Desconto por quantidade'};
+const TIPOARQ = {precos: 'Preços', filial: 'Preços da filial', descontos: 'Tabela de descontos', tabloide: 'Tabloide', progressivo: 'Desconto por quantidade', kits: 'Kits / combos', ignorar: 'Não usar (relatório)'};
 let pendentes = [];   // planilhas escolhidas, ainda não montadas
 
 function melhorCabecalho(wb) {
@@ -670,13 +697,18 @@ function melhorCabecalho(wb) {
     for (let h = 0; h < Math.min(20, rows.length); h++) {
       const c = Object.fromEntries(Object.keys(COLS).map(k => [k, achaCol(rows[h], COLS[k])]));
       if (c.ean < 0 && c.desc < 0) continue;
-      const pts = Object.values(c).filter(x => x >= 0).length + (c.ean >= 0 ? 2 : 0);
+      const pts = new Set(Object.values(c).filter(x => x >= 0)).size + (c.ean >= 0 ? 2 : 0);
       if (!melhor || pts > melhor.pts) melhor = {rows, h, c, pts, nome};
     }
   }
   return melhor;
 }
-function tipoProvavel(c, nome) {
+function tipoProvavel(c, nome, hdr) {
+  const h = hdr.map(x => norm(x)).join('|');
+  // relatórios de vendas (valores totais, lucro, custo) não são cadastro de preço
+  if (/valor total|lucro|lucratividade/.test(h)) return 'ignorar';
+  if (c.kit >= 0 && c.kqtd >= 0 && (c.kpreco >= 0 || c.kpct >= 0) && !/permite kit/.test(norm(hdr[c.kit] || ''))) return 'kits';
+  if (c.tpreco >= 0 || /tabloide/i.test(nome)) return 'tabloide';
   if (c.qmin >= 0 && (c.ppct >= 0 || c.ppreco >= 0)) return 'progressivo';
   if (c.filial >= 0 || /filial/i.test(nome)) return 'filial';
   if (c.pct >= 0 && c.preco < 0) return 'descontos';
@@ -686,25 +718,47 @@ async function lePlanilha(f) {
   const wb = XLSX.read(await f.arrayBuffer(), {type: 'array', cellDates: true, raw: false});
   const m = melhorCabecalho(wb);
   if (!m) throw new Error(`não encontrei as colunas “Barras” ou “Descrição” em “${f.name}”`);
-  return {...m, aba: m.nome, nome: f.name, tipo: tipoProvavel(m.c, f.name)};
+  // validade escrita fora da tabela (ex.: “Validade: 06/12/2026” numa aba de configuração)
+  let validade = '';
+  for (const nome of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[nome], {header: 1, raw: true, defval: ''}).slice(0, 12);
+    for (const r of rows) for (let i = 0; i < r.length - 1 && !validade; i++) if (/validade/i.test(String(r[i])) && String(r[i]).length < 60) { const d = r.slice(i + 1).map(dataISO).find(Boolean); if (d) validade = d; }
+    if (validade) break;
+  }
+  return {...m, aba: m.nome, nome: f.name, validade, tipo: tipoProvavel(m.c, f.name, m.rows[m.h])};
 }
 const eanDe = v => { const b = String(v ?? '').trim(); if (/e\+/i.test(b)) return 'CIENT'; return b.replace(/\.0+$/, '').replace(/\D/g, ''); };
 const simNao = v => /^s/i.test(String(v).trim());
 
-function aplica(arq, itens, prog, porNome, st) {
+function aplica(arq, itens, prog, kits, porNome, st) {
   const {rows, h, c, tipo} = arq;
+  if (tipo === 'ignorar') return;
   const iin = achaCol(rows[h], ['inativo']);
   const linhas = rows.slice(h + 1);
   // % em fração (0,15) vira 15
   const fr = k => { const vs = linhas.map(r => c[k] >= 0 ? num(r[c[k]]) : 0).filter(v => v > 0); return vs.length && Math.max(...vs) <= 1 ? 100 : 1; };
-  const fPct = fr('pct'), fPpct = fr('ppct');
+  const fPct = fr('pct'), fPpct = fr('ppct'), fKpct = fr('kpct');
+  let ultimoKit = '';
   for (const r of linhas) {
     let ean = c.ean >= 0 ? eanDe(r[c.ean]) : '';
     if (ean === 'CIENT') { st.cient++; continue; }
     const desc = c.desc >= 0 ? String(r[c.desc] ?? '').trim() : '';
     if (!ean && desc) ean = porNome[norm(desc)] || '';
+    if (tipo === 'kits') {
+      const nk = String(r[c.kit] ?? '').trim() || ultimoKit; ultimoKit = nk;
+      if (!nk) continue;
+      if (!ean || !itens[ean]) { if (desc || ean) st.semCod++; continue; }
+      const q = Math.max(1, Math.round(num(r[c.kqtd])) || 1), pr = c.kpreco >= 0 ? num(r[c.kpreco]) : 0, pp = c.kpct >= 0 ? num(r[c.kpct]) * fKpct : 0;
+      let k = kits.find(x => x.nome === nk); if (!k) kits.push(k = {nome: nk, itens: []});
+      k.itens.push([ean, q, pr, +pp.toFixed(2)]); st.n++; continue;
+    }
     if (!ean) { if (desc && tipo !== 'precos') st.semCod++; continue; }
     if (iin >= 0 && String(r[iin]).trim().toUpperCase() === 'S') { st.inat++; continue; }
+    if (tipo === 'tabloide') {
+      const pr = num(r[c.tpreco]); if (!(pr > 0)) continue;
+      if (!itens[ean]) { st.semCod++; continue; }
+      itens[ean][7] = pr; itens[ean][8] = (c.tfim >= 0 ? dataISO(r[c.tfim]) : '') || arq.validade || ''; st.n++; continue;
+    }
     if (tipo === 'progressivo') {
       const q = Math.round(num(r[c.qmin])); if (q < 2) continue;
       const pp = c.ppct >= 0 ? num(r[c.ppct]) * fPpct : 0, pr = c.ppreco >= 0 ? num(r[c.ppreco]) : 0;
@@ -767,19 +821,24 @@ $('montar').addEventListener('click', () => {
   const itens = juntar ? JSON.parse(JSON.stringify(base.itens)) : {};
   const prog = juntar && !pendentes.some(a => a.tipo === 'progressivo') ? JSON.parse(JSON.stringify(base.prog || {})) : {};
   const porNome = {}; for (const [e, p] of Object.entries(itens)) porNome[norm(p[0])] = e;
-  const ordem = ['precos', 'filial', 'descontos', 'progressivo'];
+  const ordem = ['precos', 'filial', 'descontos', 'tabloide', 'progressivo', 'kits', 'ignorar'];
+  const kits = juntar && !pendentes.some(a => a.tipo === 'kits') ? JSON.parse(JSON.stringify(base.kits || [])) : [];
+  if (juntar && pendentes.some(a => a.tipo === 'tabloide')) for (const p of Object.values(itens)) { p[7] = 0; p[8] = ''; }
   const res = [];
+  const c0 = a => a.c.ean >= 0;
   let cient = 0, inat = 0;
   for (const a of [...pendentes].sort((x, y) => ordem.indexOf(x.tipo) - ordem.indexOf(y.tipo))) {
     const st = {n: 0, semCod: 0, cient: 0, inat: 0};
-    aplica(a, itens, prog, porNome, st);
+    if (a.tipo === 'ignorar') { res.push(`“${a.nome}” não foi usada (parece um relatório de vendas, não um cadastro de preços)`); continue; }
+    aplica(a, itens, prog, kits, porNome, st);
     cient += st.cient; inat += st.inat;
-    res.push(`${TIPOARQ[a.tipo]} (“${a.nome}”): ${st.n.toLocaleString('pt-BR')} linhas usadas${st.semCod ? `, ${st.semCod} sem produto correspondente` : ''}`);
+    res.push(`${TIPOARQ[a.tipo]} (“${a.nome}”): ${st.n.toLocaleString('pt-BR')} linhas usadas${st.semCod ? `, ${st.semCod} sem produto correspondente na base${c0(a) ? '' : ' (sem código de barras, ligadas pelo nome — nomes diferentes do ERP não são achados)'}` : ''}${a.tipo === 'tabloide' ? (a.validade || a.c.tfim >= 0 ? `, válido até ${(a.validade || '').split('-').reverse().join('/') || 'a data de cada linha'}` : ', sem validade (vale até importar outro tabloide)') : ''}`);
   }
   for (const l of Object.values(prog)) l.sort((a, b) => a[0] - b[0]);
+  if (kits.length) res.push(`${kits.length} kit${kits.length > 1 ? 's' : ''}/combo${kits.length > 1 ? 's' : ''} cadastrado${kits.length > 1 ? 's' : ''}`);
   const n = Object.keys(itens).length;
   if (!n) return baseMsg('Nenhum produto encontrado nessas planilhas.', 'err');
-  base = {v: 2, itens, prog, origem: pendentes.map(a => a.nome).join(' + '), data: Date.now()};
+  base = {v: 2, itens, prog, kits, origem: pendentes.map(a => a.nome).join(' + '), data: Date.now()};
   let t = `Base montada: ${n.toLocaleString('pt-BR')} produtos${juntar ? ' (atualizando a base anterior)' : ''}. ` + res.join('. ') + '.';
   if (inat) t += ` ${inat} inativos ignorados.`;
   if (cient) t += ` Atenção: ${cient} códigos estavam estragados pelo Excel (ex.: 7,91E+12) e foram ignorados. Exporte de novo do ERP em .xlsx.`;
